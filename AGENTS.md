@@ -4,7 +4,7 @@ description: "Senses: small readings that deliver what an agent perceives into i
 
 # senses
 
-Each is its own small piece, general, so anyone can use it by default, never tied to Luis's setup.
+Each is its own small piece, built for Luis's own setup.
 The domain senses.sh is Luis's, unused for now.
 
 - A sense is a reading of MindIO (`~/dev/agentics/mindio`): a command its take runs at each step, listed in `mindio/readings` of the user's config directory, which does nothing without `MINDIO`; no harness knows a sense.
