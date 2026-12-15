@@ -1,10 +1,11 @@
-//! `subscription-usage [--claude <dir>]... <access>=<source>...`: tells the agent of `MINDIO`
+//! `subscription-usage [--claude <dir>]... [--claude-command <command>] <access>=<source>...`:
 //! how full the usage windows of the user's subscriptions are, where a window crossed a tenth
 //! since it was last told, either way. MindIO's take runs it, as a reading, at each step: it asks
 //! the sources at most once in `FRESH`, all at once, and does nothing without `MINDIO`.
 //!
 //! A source is `claude:<account>`, the Claude Code login of that account among the config
-//! directories given with `--claude` (by default the one Claude Code uses here), `codex[:<command>]`
+//! directories given with `--claude` (by default the one Claude Code uses here), renewed where it
+//! has expired by Claude Code, run as `--claude-command` (by default `claude`), `codex[:<command>]`
 //! or `antigravity[:<command>]`. A source that fails is reported and the others still told.
 
 use std::{
@@ -20,9 +21,10 @@ use std::{
 
 use jiff::{Timestamp, tz::TimeZone};
 use mindio::{Kind, MindIo};
-use subscription_usage::{ClaudeLogin, FRESH, SENDER, Source, State, read, tell};
+use subscription_usage::{Claude, ClaudeLogin, FRESH, SENDER, Source, State, read, tell};
 
-const USAGE: &str = "usage: subscription-usage [--claude <dir>]... <access>=<source>..., with MINDIO set;\n\
+const USAGE: &str = "usage: subscription-usage [--claude <dir>]... [--claude-command <command>] <access>=<source>...,\n\
+  with MINDIO set;\
   a source is claude:<account>, codex[:<command>] or antigravity[:<command>]";
 
 fn main() -> ExitCode {
@@ -42,12 +44,15 @@ fn main() -> ExitCode {
 /// Each access, by its name, and where it is read.
 type Accesses = Vec<(String, Source)>;
 
-fn arguments() -> Option<(Vec<ClaudeLogin>, Accesses)> {
+fn arguments() -> Option<(Claude, Accesses)> {
   let mut claude = Vec::new();
+  let mut command = "claude".to_string();
   let mut accesses = Vec::new();
   let mut args = env::args().skip(1);
   while let Some(arg) = args.next() {
-    if arg == "--claude" {
+    if arg == "--claude-command" {
+      command = args.next()?;
+    } else if arg == "--claude" {
       claude.push(ClaudeLogin {
         dir: PathBuf::from(args.next()?),
         configured: true,
@@ -60,10 +65,16 @@ fn arguments() -> Option<(Vec<ClaudeLogin>, Accesses)> {
   if claude.is_empty() {
     claude.push(ClaudeLogin::default_here());
   }
-  Some((claude, accesses))
+  Some((
+    Claude {
+      logins: claude,
+      command,
+    },
+    accesses,
+  ))
 }
 
-fn run(claude: &[ClaudeLogin], accesses: &[(String, Source)]) -> Result<(), Box<dyn Error>> {
+fn run(claude: &Claude, accesses: &[(String, Source)]) -> Result<(), Box<dyn Error>> {
   let Some(mindio) = env::var_os("MINDIO").map(|root| MindIo::new(PathBuf::from(root))) else {
     return Ok(());
   };

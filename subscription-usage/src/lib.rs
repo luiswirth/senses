@@ -175,7 +175,7 @@ impl ClaudeLogin {
 
   /// The login's token, where Claude Code keeps it: on macOS in the keychain, else in the file
   /// `.credentials.json` of the directory. `None` where there is none. It is only read: Claude Code
-  /// renews it as it runs.
+  /// renews it as it runs, and an expired one is an error of kind `TimedOut`.
   pub fn token(&self) -> io::Result<Option<String>> {
     let credentials = match self.keychain()? {
       Some(credentials) => credentials,
@@ -206,12 +206,47 @@ impl ClaudeLogin {
       .expires_at
       .is_some_and(|ms| ms < Timestamp::now().as_millisecond())
     {
-      return Err(io::Error::other(format!(
-        "the Claude Code login of {} has expired; Claude Code renews it as it runs",
-        self.dir.display()
-      )));
+      return Err(io::Error::new(
+        io::ErrorKind::TimedOut,
+        format!(
+          "the Claude Code login of {} has expired",
+          self.dir.display()
+        ),
+      ));
     }
     Ok(Some(oauth.access_token))
+  }
+
+  /// Has Claude Code, run as `command`, renew the login, as it does whenever it runs: it shows
+  /// `/usage` in print mode, which takes no turn of the model and is kept as no session.
+  pub fn renew(&self, command: &str) -> io::Result<()> {
+    let status = Command::new(command)
+      .args(["-p", "/usage", "--no-session-persistence"])
+      .env("CLAUDE_CONFIG_DIR", &self.dir)
+      .current_dir(env::temp_dir())
+      .stdin(Stdio::null())
+      .stdout(Stdio::null())
+      .stderr(Stdio::null())
+      .status()?;
+    if status.success() {
+      Ok(())
+    } else {
+      Err(io::Error::other(format!(
+        "{command} -p /usage failed in {}: {status}",
+        self.dir.display()
+      )))
+    }
+  }
+
+  /// The login's token, renewed by Claude Code, run as `command`, where it has expired.
+  pub fn fresh_token(&self, command: &str) -> io::Result<Option<String>> {
+    match self.token() {
+      Err(e) if e.kind() == io::ErrorKind::TimedOut => {
+        self.renew(command)?;
+        self.token()
+      }
+      token => token,
+    }
   }
 
   /// The login in the macOS keychain, under the name Claude Code gives it: a config directory of
@@ -414,6 +449,13 @@ pub fn antigravity_windows(access: &str, usage: &Value) -> Vec<Window> {
   windows
 }
 
+/// Claude Code: its logins, and the command it is run as to renew one.
+#[derive(Debug, Clone)]
+pub struct Claude {
+  pub logins: Vec<ClaudeLogin>,
+  pub command: String,
+}
+
 /// Where an access's windows are read.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Source {
@@ -448,11 +490,11 @@ impl Source {
 }
 
 /// Reads the windows of `access` from `source`, the Claude logins being those of `claude`.
-pub fn read(access: &str, source: &Source, claude: &[ClaudeLogin]) -> Result<Vec<Window>, String> {
+pub fn read(access: &str, source: &Source, claude: &Claude) -> Result<Vec<Window>, String> {
   match source {
     Source::Claude { account } => {
       let mut found = None;
-      for login in claude {
+      for login in &claude.logins {
         if login.account().map_err(|e| e.to_string())?.as_deref() == Some(account) {
           found = Some(login);
           break;
@@ -462,6 +504,7 @@ pub fn read(access: &str, source: &Source, claude: &[ClaudeLogin]) -> Result<Vec
         format!(
           "no Claude Code login of {account} among {}",
           claude
+            .logins
             .iter()
             .map(|login| login.dir.display().to_string())
             .collect::<Vec<_>>()
@@ -469,7 +512,7 @@ pub fn read(access: &str, source: &Source, claude: &[ClaudeLogin]) -> Result<Vec
         )
       })?;
       let token = login
-        .token()
+        .fresh_token(&claude.command)
         .map_err(|e| e.to_string())?
         .ok_or_else(|| format!("no Claude Code token in {}", login.dir.display()))?;
       let usage = ask_claude(&token).map_err(|e| e.to_string())?;
