@@ -15,8 +15,10 @@ The domain senses.sh is Luis's, unused for now.
 ## Senses
 
 - `clock`: the date and time, once 15 minutes have passed since it last told them, as MindIO's `AGENTS.md` says.
-- `claude-usage`: the usage limits of the user's Claude subscription, told by the tenth as each crosses one, either way.
-  - It reads the login of the user's Claude Code where Claude Code keeps it, the macOS keychain or `.credentials.json` of its config directory, only reads it, and never stores or logs it; Claude Code renews it.
-  - It asks the endpoint Claude Code shows `/usage` from, `api.anthropic.com/api/oauth/usage`, undocumented, at most every five minutes, and reads its list `limits`, classified by `kind`.
-  - Claude Code tells the windows to its status line but not to hooks, and pi tells them to nothing, so the endpoint is the one source every harness shares.
+- `subscription-usage`: the usage windows of the user's subscriptions, each named `<access>/<window>` as model-subs named them (such as `claude-main-sub/5-hour`), told by the tenth as each crosses one, either way.
+  - Its arguments say which access is read where (dothome's `agents/default.nix` gives them); it asks every source at once, at most every five minutes, and a source that fails is reported without forgetting what it told last.
+  - Each source is an official client's own login, only read, never stored or logged, through what that client itself reads its usage from; nothing is spoofed or probed ("lieber keine tricks", Luis, 2026-12-14).
+  - Claude: a login of Claude Code, found by its account (`oauthAccount.emailAddress` of `.claude.json`) among the config directories given, its token read from the macOS keychain or `.credentials.json`; asked from the endpoint Claude Code shows `/usage` from, `api.anthropic.com/api/oauth/usage`, undocumented. A setup-token is refused there (it lacks the scope `user:profile`), so each machine keeps a `/login` per Claude subscription.
+  - Codex: its app server, `codex app-server`, asked `account/rateLimits/read` over stdio as the Codex app asks it; Codex renews its own login.
+  - Antigravity: `agy usage --json`, the CLI's own quota, per group of models.
 - `agent-statuses`: the statuses of the other agents of the machine and of its peers' agents, asked at most every five minutes, told as they change; its first look tells them all, and how to set one's own (MindIO's "Status").

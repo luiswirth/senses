@@ -58,7 +58,7 @@
           meta.mainProgram = name;
         };
     in {
-      claude-usage = sense "claude-usage";
+      subscription-usage = sense "subscription-usage";
       clock = sense "clock";
       agent-statuses = sense "agent-statuses";
     });

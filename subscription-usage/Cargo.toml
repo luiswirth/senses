@@ -1,5 +1,5 @@
 [package]
-name = "claude-usage"
+name = "subscription-usage"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
