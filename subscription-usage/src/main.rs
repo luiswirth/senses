@@ -1,5 +1,5 @@
 //! `subscription-usage [--claude <dir>]... [--claude-command <command>] <access>=<source>...`:
-//! how full the usage windows of the user's subscriptions are, where a window crossed a tenth
+//! tells the agent of `MINDIO` how full the usage windows of the user's subscriptions are, where a window crossed a tenth
 //! since it was last told, either way. MindIO's take runs it, as a reading, at each step: it asks
 //! the sources at most once in `FRESH`, all at once, and does nothing without `MINDIO`.
 //!
